@@ -1,0 +1,99 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type { ArticleStat } from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const api = await apiFetch("/api/admin/articles-stats", Astro.request);
+if (api.status === 401) return Astro.redirect("/login");
+const { items } = (await api.json()) as { items: ArticleStat[] };
+
+const BLOG = "https://bitacora.ibaque.org";
+const suma = (f: (s: ArticleStat) => number) =>
+  items.reduce((acc, s) => acc + f(s), 0);
+
+// Valoración media global: promedio ponderado por número de votos
+// (los artículos sin votos no cuentan ni como 0).
+const totalVotos = suma((s) => s.votos);
+const mediaEstrellas =
+  totalVotos > 0
+    ? suma((s) => s.valoracion * s.votos) / totalVotos
+    : 0;
+---
+<Admin title="Métricas">
+  <div class="cards">
+    <div class="card">
+      <div class="num">{suma((s) => s.visitas)}</div>
+      <div class="lbl">Visitas (cargas de página)</div>
+    </div>
+    <div class="card">
+      <div class="num">{suma((s) => s.lecturas)}</div>
+      <div class="lbl">Lecturas (≥75 % del artículo)</div>
+    </div>
+    <div class="card">
+      <div class="num">{suma((s) => s.likes)}</div>
+      <div class="lbl">Likes (♥)</div>
+    </div>
+    <div class="card">
+      <div class="num">{suma((s) => s.comentarios)}</div>
+      <div class="lbl">Comentarios publicados</div>
+    </div>
+    <div class="card">
+      <div class="num">
+        {totalVotos > 0 ? mediaEstrellas.toFixed(1).replace(".", ",") : "—"}
+      </div>
+      <div class="lbl">Valoración media (★ de {totalVotos} votos)</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Por artículo <span class="muted">({items.length})</span></h2>
+    {
+      items.length === 0 ? (
+        <p class="muted">
+          Todavía no hay métricas: aparecen cuando el blog conecta con la API
+          (PUBLIC_API_URL).
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Artículo</th>
+              <th>Visitas</th>
+              <th>Lecturas</th>
+              <th>Likes</th>
+              <th>Valoración</th>
+              <th>Comentarios</th>
+              <th>Actualizado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((s) => (
+              <tr>
+                <td>
+                  <a href={`${BLOG}/${s.articleSlug}/`} rel="noreferrer">
+                    {s.articleSlug}
+                  </a>
+                </td>
+                <td>{s.visitas}</td>
+                <td>{s.lecturas}</td>
+                <td>{s.likes}</td>
+                <td>
+                  {s.votos > 0
+                    ? `${s.valoracion.toFixed(1).replace(".", ",")} ★ (${s.votos})`
+                    : "—"}
+                </td>
+                <td>{s.comentarios}</td>
+                <td class="muted">
+                  {s.actualizadoEn ? fmtFecha(s.actualizadoEn) : "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+  </div>
+</Admin>

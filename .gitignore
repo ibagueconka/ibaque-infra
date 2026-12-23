@@ -1,0 +1,18 @@
+# Node
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+
+# Entorno
+.env
+.env.*
+!.env.example
+
+# Respaldos locales de la base (nunca se versionan)
+server/backups/
+
+# Sistema
+.DS_Store
+Thumbs.db

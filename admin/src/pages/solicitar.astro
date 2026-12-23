@@ -1,0 +1,106 @@
+---
+import { hasSession } from "../lib/api";
+import "../styles/global.css";
+
+// Quien ya tiene sesión no vuelve a solicitar acceso.
+if (hasSession(Astro.request)) return Astro.redirect("/");
+
+// La respuesta es siempre la misma (anti-enumeración): la API devuelve 202
+// aunque el correo o el usuario ya existieran.
+const enviado = Astro.url.searchParams.get("enviado") === "1";
+const fallo = Astro.url.searchParams.get("error") === "1";
+const detalle = Astro.url.searchParams.get("msg");
+const error = fallo
+  ? detalle && detalle.length <= 160
+    ? detalle
+    : "Revisa los datos del formulario."
+  : null;
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Solicitar acceso · Panel Ibaqué?</title>
+  </head>
+  <body class="login-cuerpo">
+    <div class="login-tarjeta ancha">
+      <h1>Solicitar acceso de autor</h1>
+      <p class="sub">Altas de autor de La Bitácora</p>
+
+      {
+        enviado && (
+          <p class="aviso">
+            Solicitud enviada. Si el registro es válido recibirás un correo con
+            el enlace de verificación; tu cuenta quedará activa cuando un
+            administrador la apruebe.
+          </p>
+        )
+      }
+      {error && <p class="aviso error">{error}</p>}
+
+      {
+        !enviado && (
+          <form method="post" action="/actions/solicitar">
+            <input
+              type="text"
+              name="nombre"
+              placeholder="Nombre y apellidos"
+              required
+              autofocus
+              autocomplete="name"
+            />
+            <input
+              type="email"
+              name="email"
+              placeholder="Correo electrónico"
+              required
+              autocomplete="email"
+            />
+            <input
+              type="text"
+              name="username"
+              placeholder="usuario (opcional)"
+              autocomplete="username"
+            />
+            <div class="campo">
+              <input
+                type="password"
+                name="password"
+                placeholder="Contraseña"
+                required
+                minlength={10}
+                autocomplete="new-password"
+              />
+              <p class="ayuda">Mínimo 10 caracteres.</p>
+            </div>
+            {/* Trampa anti-bots: invisible y no rellenable por un humano. */}
+            <input
+              type="text"
+              name="sitio"
+              class="honeypot"
+              tabindex={-1}
+              autocomplete="off"
+              aria-hidden="true"
+            />
+            <label class="casilla">
+              <input type="checkbox" name="normas" value="true" required />
+              <span>
+                He leído y acepto las{" "}
+                <a href="/normas-de-uso" target="_blank" rel="noopener">
+                  normas de uso
+                </a>
+              </span>
+            </label>
+            <button type="submit">Enviar solicitud</button>
+          </form>
+        )
+      }
+
+      <p class="login-pie">
+        <a href="/login">Ya tengo cuenta → Entrar</a>
+      </p>
+    </div>
+  </body>
+</html>

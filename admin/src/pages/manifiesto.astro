@@ -1,0 +1,69 @@
+---
+import { hasSession } from "../lib/api";
+import "../styles/global.css";
+
+// Con sesión se vuelve al panel; sin sesión, a la entrada del panel.
+const volver = hasSession(Astro.request) ? "/" : "/login";
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Manifiesto de autores · Panel IbaQué?</title>
+  </head>
+  <body class="login-cuerpo">
+    <div class="login-tarjeta texto">
+      <h1>Manifiesto de responsabilidad legal y derechos de los autores</h1>
+      <p class="sub">
+        Compromisos que asume quien publica artículos en La Bitácora, el blog
+        de IbaQué?.
+      </p>
+
+      <ol class="legal">
+        <li>
+          <strong>Veracidad</strong>: el autor se compromete a publicar
+          contenido veraz, de autoría propia o con las fuentes citadas y
+          debidamente atribuidas.
+        </li>
+        <li>
+          <strong>Derechos de autor y de terceros</strong>: garantiza que los
+          textos, imágenes y demás materiales no infringen derechos de autor,
+          marcas ni licencias; cuando no sean propios, incluye la atribución y
+          el permiso correspondientes.
+        </li>
+        <li>
+          <strong>Responsabilidad legal</strong>: los artículos reflejan la
+          opinión y el criterio del autor; las afirmaciones de carácter factual
+          las respalda con fuentes verificables. La Bitácora no se
+          responsabiliza de opiniones personales del autor ni de contenidos
+          ajenos enlazados.
+        </li>
+        <li>
+          <strong>Protección de datos</strong>: el autor se obliga a no incluir
+          datos personales identificables de terceros sin su consentimiento.
+        </li>
+        <li>
+          <strong>Cuenta y uso</strong>: la cuenta es personal e
+          intransferible; no se permite el contenido ilícito, la suplantación ni
+          la publicidad encubierta.
+        </li>
+        <li>
+          <strong>Aceptación y cambios</strong>: el autor acepta este manifiesto
+          indicando su versión y fecha en el momento de completar su perfil; los
+          cambios de versión se notifican y su aceptación puede volver a
+          requerirse.
+        </li>
+      </ol>
+
+      <p class="version">
+        Versión 2026.1 — 4 de octubre de 2026
+      </p>
+
+      <p class="login-pie">
+        <a href={volver}>← Volver</a>
+      </p>
+    </div>
+  </body>
+</html>

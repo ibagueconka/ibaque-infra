@@ -1,0 +1,17 @@
+# Caddy de ibaque-infra (plataforma IbaQué?, Fase 5): TLS automático con
+# Let's Encrypt en producción. En el ensayo local (DOMINIO_* = *.localhost)
+# usa certificados internos. Los módulos que publiquen web añaden aquí su
+# bloque de subdominio.
+{
+	admin off
+}
+
+{$DOMINIO_API} {
+	encode zstd gzip
+	reverse_proxy api:3000
+}
+
+{$DOMINIO_PANEL} {
+	encode zstd gzip
+	reverse_proxy admin:8081
+}

@@ -1,0 +1,232 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type {
+  Contact,
+  EstadoSistema,
+  Paginated,
+  Subscriber,
+} from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const usuario = Astro.locals.usuario;
+if (!usuario) return Astro.redirect("/login");
+
+// Un autor no puede llamar a los endpoints administrativos (recibiría 403),
+// así que las métricas solo se piden si el rol es admin.
+let panel: {
+  subs: Paginated<Subscriber>;
+  conts: Paginated<Contact>;
+  sistema: EstadoSistema | null;
+} | null = null;
+
+if (usuario.rol === "admin") {
+  const [subsRes, contRes, sisRes] = await Promise.all([
+    apiFetch("/api/admin/subscribers?limit=5&offset=0", Astro.request),
+    apiFetch("/api/admin/contacts?limit=5&offset=0", Astro.request),
+    apiFetch("/api/admin/sistema", Astro.request),
+  ]);
+  if (subsRes.status === 401 || contRes.status === 401 || sisRes.status === 401) {
+    return Astro.redirect("/login");
+  }
+  panel = {
+    subs: (await subsRes.json()) as Paginated<Subscriber>,
+    conts: (await contRes.json()) as Paginated<Contact>,
+    sistema: (await sisRes.json()) as EstadoSistema,
+  };
+}
+
+const ok = Astro.url.searchParams.get("ok");
+const err = Astro.url.searchParams.get("err");
+const avisos: Record<string, string> = {
+  reenviado: "Correo de verificación reenviado.",
+  perfil: "Perfil guardado correctamente.",
+};
+const errores: Record<string, string> = {
+  ya_verificado: "Tu correo ya está verificado.",
+  provisional:
+    "Tu cuenta usa un correo provisional: cambia tus credenciales para poder verificarlo.",
+  fallo: "No se pudo completar la operación.",
+};
+
+// Autor con el perfil completo esperando a la aprobación de la redacción.
+const enRevision =
+  usuario.rol === "autor" &&
+  usuario.estado === "pendiente" &&
+  usuario.perfilCompleto;
+---
+<Admin title="Inicio">
+  {ok && avisos[ok] && <p class="aviso">{avisos[ok]}</p>}
+  {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+
+  {
+    !panel &&
+      (enRevision ? (
+        <div class="panel">
+          <h2>Tu solicitud está en revisión</h2>
+          <p>
+            <strong>{usuario.nombre}</strong>, te avisaremos cuando la
+            redacción apruebe tu cuenta.
+          </p>
+          <p class="muted">
+            Puedes revisar tu biografía y tu foto en{" "}
+            <a href="/perfil">Mi perfil</a>.
+          </p>
+        </div>
+      ) : (
+        <>
+          {usuario.credencialesProvisionales && (
+            <p class="aviso warn">
+              Estás usando credenciales provisionales:{" "}
+              <a href="/credenciales">
+                cambia tu usuario, correo y contraseña →
+              </a>
+            </p>
+          )}
+
+          <div class="panel">
+            <h2>Tu cuenta</h2>
+            <table>
+              <tbody>
+                <tr>
+                  <th scope="row">Nombre</th>
+                  <td>{usuario.nombre}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Usuario</th>
+                  <td>{usuario.username ?? "sin usuario"}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Correo</th>
+                  <td>{usuario.email}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Rol</th>
+                  <td>
+                    <span class="badge">Autor</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="panel">
+            <h2>Verificación de correo</h2>
+            {usuario.emailVerificado ? (
+              <p class="aviso">Tu correo está verificado.</p>
+            ) : (
+              <>
+                <p class="aviso warn">Tu correo aún no está verificado.</p>
+                <form method="post" action="/actions/reenviar">
+                  <input type="hidden" name="vuelta" value="/" />
+                  <button class="subtle" type="submit">
+                    Reenviar correo de verificación
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </>
+      ))
+  }
+
+  {
+    panel && (
+      <>
+        {panel.sistema && panel.sistema.abiertos.length > 0 && (
+          <p class={`aviso ${panel.sistema.abiertos.some((a) => a.nivel !== "aviso") ? "error" : "warn"}`}>
+            Guardián del sistema: {panel.sistema.abiertos.length} aviso(s)
+            abierto(s) —{" "}
+            <a href="/sistema">revisar en Sistema →</a>
+          </p>
+        )}
+        <div class="cards">
+          <div class="card">
+            <div class="num">{panel.subs.total}</div>
+            <div class="lbl">Suscriptores del boletín</div>
+          </div>
+          <div class="card">
+            <div class="num">{panel.conts.total}</div>
+            <div class="lbl">Mensajes de contacto</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Últimos suscriptores</h2>
+          {panel.subs.items.length === 0 ? (
+            <p class="muted">Todavía no hay suscriptores.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Correo</th>
+                  <th>Estado</th>
+                  <th>Alta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {panel.subs.items.map((s) => (
+                  <tr>
+                    <td>{s.email}</td>
+                    <td>
+                      <span class={`badge ${s.estado}`}>{s.estado}</span>
+                    </td>
+                    <td class="muted">{fmtFecha(s.creadoEn)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p>
+            <a href="/subscribers">Ver todos los suscriptores →</a>
+          </p>
+        </div>
+
+        <div class="panel">
+          <h2>Últimos mensajes de contacto</h2>
+          {panel.conts.items.length === 0 ? (
+            <p class="muted">Todavía no hay mensajes.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>De</th>
+                  <th>Mensaje</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {panel.conts.items.map((c) => (
+                  <tr>
+                    <td>
+                      <strong>{c.nombre}</strong>
+                      <br />
+                      <span class="muted">{c.email}</span>
+                    </td>
+                    <td>
+                      <span class="mensaje-corto" title={c.mensaje}>
+                        {c.mensaje}
+                      </span>
+                    </td>
+                    <td>
+                      {c.leido ? (
+                        <span class="badge leido">leído</span>
+                      ) : (
+                        <span class="badge nuevo">nuevo</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p>
+            <a href="/contacts">Abrir la bandeja →</a>
+          </p>
+        </div>
+      </>
+    )
+  }
+</Admin>

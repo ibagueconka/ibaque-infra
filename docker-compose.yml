@@ -1,0 +1,94 @@
+# Stack de producción de ibaque-infra (plataforma IbaQué?, Fase 5).
+#   cp .env.example .env    # ajusta dominios, contraseña y orígenes
+#   bash deploy/deploy.sh
+# Servicios: caddy (TLS + proxy) -> api (Fastify) y admin (panel SSR); db = PostgreSQL.
+name: ibaque-infra
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ibaque
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD no definida — copia .env.example a .env}
+      POSTGRES_DB: ibaque_infra
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ibaque -d ibaque_infra"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://ibaque:${DB_PASSWORD:?DB_PASSWORD no definida — copia .env.example a .env}@db:5432/ibaque_infra
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      TRUST_PROXY: "true"
+      # Correo y guardián: valores del .env de la raíz (ver .env.example).
+      # Vacío = outbox (sin SMTP) y avisos a todos los admins activos.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_FROM: ${SMTP_FROM:-}
+      PANEL_URL: ${PANEL_URL:-}
+      # Boletín automático del blog (La Bitácora): consulta su
+      # search-index.json (cron cada 30 min). Vacío = deshabilitado.
+      BLOG_URL: ${BLOG_URL:-}
+      # Enlace «Darte de baja» de los correos: URL pública de la propia API.
+      # Vacío = los correos salen sin ese enlace.
+      API_URL: ${API_URL:-}
+      GUARDIAN_EMAILS: ${GUARDIAN_EMAILS:-}
+      BACKUP_MAX_MB: ${BACKUP_MAX_MB:-10240}
+    expose:
+      - "3000"
+
+  admin:
+    build:
+      context: ./admin
+      args:
+        # security.allowedDomains del panel se fija en el build con este dominio.
+        DOMINIO_PANEL: ${DOMINIO_PANEL:?DOMINIO_PANEL no definida — copia .env.example a .env}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      # El panel habla con la API solo por la red interna del stack (sin CORS).
+      API_URL: http://api:3000
+      PORT: "8081"
+      HOST: "0.0.0.0"
+    expose:
+      - "8081"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      DOMINIO_API: ${DOMINIO_API:?DOMINIO_API no definida — copia .env.example a .env}
+      DOMINIO_PANEL: ${DOMINIO_PANEL:?DOMINIO_PANEL no definida — copia .env.example a .env}
+    volumes:
+      # Los módulos futuros que publiquen web añaden su bloque en Caddyfile.
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificados Let's Encrypt
+      - caddy_config:/config
+    depends_on:
+      - api
+      - admin
+
+volumes:
+  dbdata:
+  caddy_data:
+  caddy_config:

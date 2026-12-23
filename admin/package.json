@@ -1,0 +1,27 @@
+{
+  "name": "@ibaque/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Panel de administración de IbaQué? (Astro SSR)",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node ./dist/server/entry.mjs",
+    "check": "astro check",
+    "lint": "eslint .",
+    "validate": "npm run check && npm run lint && npm run build"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.6",
+    "astro": "^7.3.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10",
+    "@eslint/js": "^9.0.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0"
+  }
+}

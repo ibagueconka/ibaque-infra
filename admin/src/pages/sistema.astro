@@ -1,0 +1,164 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type { EstadoSistema, EventoGuardian } from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const res = await apiFetch("/api/admin/sistema", Astro.request);
+if (res.status === 401) return Astro.redirect("/login");
+const estado = (await res.json()) as EstadoSistema;
+
+const ETIQUETAS: Record<string, string> = {
+  disco: "Disco",
+  ram: "RAM",
+  respaldos: "Respaldos",
+  egress: "Tráfico saliente",
+  ociosidad: "CPU (7 días)",
+};
+
+const etiqueta = (m: string) => ETIQUETAS[m] ?? m;
+const fmt = (n: number) => n.toLocaleString("es-ES");
+const d = estado.ultima?.datos ?? null;
+
+const tarjeta = (num: string, lbl: string) => ({ num, lbl });
+const tarjetas = d
+  ? [
+      tarjeta(`${d.discoPct} %`, "Disco (volumen de arranque)"),
+      tarjeta(`${d.ramPct} %`, "Memoria RAM"),
+      tarjeta(`${d.cpuPct} %`, "CPU (muestra)"),
+      tarjeta(fmt(d.bdMb), "Base de datos (MB)"),
+      tarjeta(fmt(d.respaldosMb), `Respaldos (MB de ${fmt(estado.cuotas.respaldosMb)})`),
+      tarjeta(fmt(d.logsMb), "Logs (MB)"),
+      tarjeta(fmt(d.egressGb), `Saliente del mes (GB de ${fmt(estado.cuotas.egressGb)})`),
+    ]
+  : [];
+
+const rango = (e: EventoGuardian) =>
+  e.resueltoEn
+    ? `${fmtFecha(e.creadoEn)} → ${fmtFecha(e.resueltoEn)}`
+    : `${fmtFecha(e.creadoEn)} → abierto`;
+---
+<Admin title="Sistema">
+  {
+    estado.obsoleto && (
+      <p class="aviso error">
+        Sin lecturas recientes del guardián (más de 2 horas): revisa el cron
+        <code> ibaque-guardian </code> y <code>/var/log/ibaque-guardian.log</code>.
+      </p>
+    )
+  }
+
+  {
+    estado.abiertos.length > 0 ? (
+      <div class="panel">
+        <h2>
+          Avisos abiertos <span class="muted">({estado.abiertos.length})</span>
+        </h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Nivel</th>
+              <th>Métrica</th>
+              <th>Valor</th>
+              <th>Umbral</th>
+              <th>Desde</th>
+            </tr>
+          </thead>
+          <tbody>
+            {estado.abiertos.map((e) => (
+              <tr>
+                <td>
+                  <span class={`badge ${e.nivel}`}>{e.nivel}</span>
+                </td>
+                <td>
+                  {etiqueta(e.metrica)}
+                  <br />
+                  <span class="muted">{e.mensaje}</span>
+                </td>
+                <td>{e.valor} %</td>
+                <td>{e.umbral} %</td>
+                <td class="muted">{fmtFecha(e.creadoEn)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <p class="aviso">
+        Sin incidencias: todas las métricas por debajo del umbral de aviso ({
+          estado.umbrales.aviso
+        } %).
+      </p>
+    )
+  }
+
+  {
+    tarjetas.length > 0 && (
+      <div class="cards">
+        {tarjetas.map((t) => (
+          <div class="card">
+            <div class="num">{t.num}</div>
+            <div class="lbl">{t.lbl}</div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  {
+    !d && (
+      <p class="muted">
+        Todavía no hay lecturas: el guardián corre cada hora en el servidor
+        (en local: <code>GUARDIAN_LOCAL=1 bash deploy/guardian.sh</code>).
+      </p>
+    )
+  }
+
+  {
+    d && (
+      <p class="muted">
+        Última lectura: {fmtFecha(estado.ultima!.tomadoEn)}. Umbrales{" "}
+        {estado.umbrales.aviso} / {estado.umbrales.advertencia} /{" "}
+        {estado.umbrales.critico} % de la cuota (aviso en panel; correo desde
+        advertencia). A partir de 7 días se evalúa también la ociosidad
+        (CPU &lt; 20 % sostenido = riesgo de que Oracle reclame la instancia).
+      </p>
+    )
+  }
+
+  <div class="panel">
+    <h2>Historial reciente <span class="muted">({estado.historial.length})</span></h2>
+    {
+      estado.historial.length === 0 ? (
+        <p class="muted">Sin eventos registrados todavía.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Métrica</th>
+              <th>Nivel</th>
+              <th>Valor</th>
+              <th>Periodo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {estado.historial.map((e) => (
+              <tr>
+                <td>{etiqueta(e.metrica)}</td>
+                <td>
+                  <span class={`badge ${e.nivel}`}>{e.nivel}</span>
+                </td>
+                <td>
+                  {e.valor} % (≥ {e.umbral} %)
+                </td>
+                <td class="muted">{rango(e)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+  </div>
+</Admin>

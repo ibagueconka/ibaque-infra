@@ -1,0 +1,127 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type { Contact, Paginated } from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const params = Astro.url.searchParams;
+const limit = 20;
+const offsetRaw = Number(params.get("offset"));
+const offset =
+  Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
+
+const api = await apiFetch(
+  `/api/admin/contacts?limit=${limit}&offset=${offset}`,
+  Astro.request,
+);
+if (api.status === 401) return Astro.redirect("/login");
+const data = (await api.json()) as Paginated<Contact>;
+
+const ok = params.get("ok");
+const err = params.get("err");
+const avisos: Record<string, string> = {
+  leido: "Estado del mensaje actualizado.",
+  borrado: "Mensaje eliminado.",
+};
+const errores: Record<string, string> = {
+  fallo: "No se pudo completar la operación.",
+};
+
+const desde = data.total === 0 ? 0 : offset + 1;
+const hasta = Math.min(offset + limit, data.total);
+const prevOffset = Math.max(0, offset - limit);
+const nextOffset = offset + limit;
+---
+<Admin title="Contactos">
+  {ok && avisos[ok] && <p class="aviso">{avisos[ok]}</p>}
+  {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+
+  <div class="panel">
+    <h2>Bandeja <span class="muted">({data.total})</span></h2>
+    {
+      data.items.length === 0 ? (
+        <p class="muted">No hay mensajes todavía.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Remitente</th>
+              <th>Mensaje</th>
+              <th>Recibido</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((c) => (
+              <tr>
+                <td>
+                  <strong>{c.nombre}</strong>
+                  <br />
+                  <span class="muted">
+                    {c.email}
+                    {c.telefono && ` · ${c.telefono}`}
+                  </span>
+                </td>
+                <td>
+                  <span class="mensaje-corto" title={c.mensaje}>
+                    {c.mensaje}
+                  </span>
+                </td>
+                <td class="muted">
+                  {fmtFecha(c.creadoEn)}
+                  <br />
+                  <span class="badge">{c.origen}</span>
+                </td>
+                <td>
+                  {c.leido ? (
+                    <span class="badge leido">leído</span>
+                  ) : (
+                    <span class="badge nuevo">nuevo</span>
+                  )}
+                </td>
+                <td>
+                  <div class="acciones">
+                    <form
+                      class="inline"
+                      method="post"
+                      action={`/actions/contacts/${c.id}/read`}
+                    >
+                      <input
+                        type="hidden"
+                        name="leido"
+                        value={String(c.leido)}
+                      />
+                      <button class="subtle" type="submit">
+                        {c.leido ? "Marcar no leído" : "Marcar leído"}
+                      </button>
+                    </form>
+                    <form
+                      class="inline"
+                      method="post"
+                      action={`/actions/contacts/${c.id}/delete`}
+                      onsubmit="return confirm('¿Eliminar este mensaje?')"
+                    >
+                      <button class="danger" type="submit">Eliminar</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+    <div class="pager">
+      {offset > 0 && <a href={`/contacts?offset=${prevOffset}`}>← Anterior</a>}
+      <span>{desde}–{hasta} de {data.total}</span>
+      {
+        nextOffset < data.total && (
+          <a href={`/contacts?offset=${nextOffset}`}>Siguiente →</a>
+        )
+      }
+    </div>
+  </div>
+</Admin>

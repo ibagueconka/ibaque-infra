@@ -1,0 +1,63 @@
+---
+import { hasSession } from "../lib/api";
+import "../styles/global.css";
+
+// Con sesión se vuelve al panel; sin sesión, a la entrada del panel.
+const volver = hasSession(Astro.request) ? "/" : "/login";
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Normas de uso · Panel IbaQué?</title>
+  </head>
+  <body class="login-cuerpo">
+    <div class="login-tarjeta texto">
+      <h1>Normas de uso de La Bitácora</h1>
+      <p class="sub">
+        Reglas de participación en artículos, comentarios y cuentas de autor.
+      </p>
+
+      <ol class="legal">
+        <li>
+          <strong>Objeto</strong>: el blog publica artículos de autores
+          aprobados y comentarios de lectores.
+        </li>
+        <li>
+          <strong>Comentarios</strong>: se publican con moderación previa; no se
+          admiten insultos, spam, publicidad encubierta, datos personales de
+          terceros ni contenido ilícito. La moderación puede editar, aplazar o
+          eliminar comentarios.
+        </li>
+        <li>
+          <strong>Suscripción</strong>: el boletín es opcional y se puede dar de
+          baja en cualquier momento desde el enlace incluido en cada envío.
+        </li>
+        <li>
+          <strong>Contenido</strong>: los artículos pueden citarse y enlazarse
+          citando al autor y al blog; su reutilización íntegra requiere
+          autorización.
+        </li>
+        <li>
+          <strong>Cuentas de autor</strong>: son personales; el acceso compartido
+          o la suplantación motivan la baja de la cuenta.
+        </li>
+        <li>
+          <strong>Contacto y cambios</strong>: dudas sobre estas normas a través
+          de la página de contacto del blog; las normas pueden actualizarse
+          publicando su fecha de revisión.
+        </li>
+      </ol>
+
+      <p class="version">
+        Versión 2026.1 — 4 de octubre de 2026
+      </p>
+
+      <p class="login-pie">
+        <a href={volver}>← Volver</a>
+      </p>
+    </div>
+  </body>
+</html>

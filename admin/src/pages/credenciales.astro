@@ -1,0 +1,132 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { hasSession } from "../lib/api";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const usuario = Astro.locals.usuario;
+if (!usuario) return Astro.redirect("/login");
+
+const params = Astro.url.searchParams;
+const ok = params.get("ok");
+const err = params.get("err");
+const avisos: Record<string, string> = {
+  "1": "Credenciales actualizadas.",
+  reenviado: "Correo de verificación reenviado.",
+};
+const errores: Record<string, string> = {
+  conflicto: "Ese usuario o correo ya está en uso.",
+  valido: "Los datos no son válidos: revisa el formulario (la contraseña necesita 10 caracteres como mínimo).",
+  fallo: "No se pudo completar la operación.",
+  ya_verificado: "Tu correo ya está verificado.",
+  provisional:
+    "Tu cuenta usa un correo provisional: cambia tus credenciales para poder verificarlo.",
+};
+---
+<Admin title="Credenciales">
+  {ok && avisos[ok] && <p class="aviso">{avisos[ok]}</p>}
+  {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+
+  {
+    usuario.credencialesProvisionales && (
+      <p class="aviso warn">
+        Estás usando credenciales provisionales: debes cambiar tu usuario,
+        correo y contraseña para continuar.
+      </p>
+    )
+  }
+
+  <div class="panel">
+    <h2>Tu cuenta</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th scope="row">Nombre</th>
+          <td>{usuario.nombre}</td>
+        </tr>
+        <tr>
+          <th scope="row">Usuario</th>
+          <td>{usuario.username ?? "sin usuario"}</td>
+        </tr>
+        <tr>
+          <th scope="row">Correo</th>
+          <td>{usuario.email}</td>
+        </tr>
+        <tr>
+          <th scope="row">Verificación</th>
+          <td>
+            {
+              usuario.emailVerificado ? (
+                <span class="badge activo">✓ verificado</span>
+              ) : (
+                <span class="badge pendiente">sin verificar</span>
+              )
+            }
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  {
+    !usuario.emailVerificado && (
+      <div class="panel">
+        <h2>Verificación de correo</h2>
+        <p class="aviso warn">Tu correo aún no está verificado.</p>
+        <form method="post" action="/actions/reenviar">
+          <input type="hidden" name="vuelta" value="/credenciales" />
+          <button class="subtle" type="submit">
+            Reenviar correo de verificación
+          </button>
+        </form>
+      </div>
+    )
+  }
+
+  <div class="panel">
+    <h2>Cambiar credenciales</h2>
+    <form class="form-grid" method="post" action="/actions/credenciales">
+      <label for="username">Usuario</label>
+      <input
+        id="username"
+        type="text"
+        name="username"
+        required
+        autocomplete="username"
+        placeholder="usuario"
+        value={usuario.username ?? ""}
+      />
+      <label for="email">Correo</label>
+      <input
+        id="email"
+        type="email"
+        name="email"
+        required
+        autocomplete="email"
+        value={usuario.email}
+      />
+      <label for="password">Contraseña nueva</label>
+      <input
+        id="password"
+        type="password"
+        name="password"
+        required
+        minlength={10}
+        autocomplete="new-password"
+        placeholder="Mínimo 10 caracteres"
+      />
+      <p class="ayuda">Mínimo 10 caracteres.</p>
+      <div>
+        <button type="submit">Guardar credenciales</button>
+      </div>
+    </form>
+    {ok === "1" && <p><a href="/">Ir al panel →</a></p>}
+  </div>
+
+  <div class="panel">
+    <h2>Sesión</h2>
+    <form method="post" action="/actions/logout">
+      <button class="subtle" type="submit">Cerrar sesión</button>
+    </form>
+  </div>
+</Admin>

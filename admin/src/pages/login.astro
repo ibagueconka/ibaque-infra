@@ -1,0 +1,52 @@
+---
+import { hasSession } from "../lib/api";
+import "../styles/global.css";
+
+// Con sesión iniciada, directo al panel.
+if (hasSession(Astro.request)) return Astro.redirect("/");
+
+const avisos: Record<string, string> = {
+  "1": "Credenciales inválidas.",
+  rechazado: "Tu solicitud de acceso fue rechazada.",
+  sesion: "Tu sesión ha caducado, vuelve a entrar.",
+};
+const error = Astro.url.searchParams.get("error");
+const aviso = error && avisos[error] ? avisos[error] : null;
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Entrar · Panel Ibaqué?</title>
+  </head>
+  <body class="login-cuerpo">
+    <div class="login-tarjeta">
+      <h1>Panel IbaQué?</h1>
+      <p class="sub">Acceso de administradores y autores de La Bitácora</p>
+      <form method="post" action="/actions/login">
+        <input
+          type="text"
+          name="identificador"
+          placeholder="Correo o usuario"
+          required
+          autofocus
+          autocomplete="username"
+        />
+        <input
+          type="password"
+          name="password"
+          placeholder="Contraseña"
+          required
+          autocomplete="current-password"
+        />
+        {aviso && <p class="aviso error">{aviso}</p>}
+        <button type="submit">Entrar</button>
+      </form>
+      <p class="login-pie">
+        <a href="/solicitar">¿No tienes cuenta de autor? Solicita acceso</a>
+      </p>
+    </div>
+  </body>
+</html>

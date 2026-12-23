@@ -1,0 +1,129 @@
+---
+import { apiFetch, hasSession } from "../lib/api";
+import type { Usuario } from "../lib/types";
+import "../styles/global.css";
+
+// El enlace llega por correo: se confirma desde el servidor al renderizar.
+const token = Astro.url.searchParams.get("token")?.trim() ?? "";
+let verificado = false;
+
+if (token) {
+  try {
+    const api = await apiFetch("/api/auth/verificar", Astro.request, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+    verificado = api.ok;
+  } catch {
+    // API inaccesible: se muestra el aviso de enlace no válido.
+  }
+}
+
+// Con sesión iniciada, el destino de después de verificar depende de la cuenta.
+let usuario: Usuario | null = null;
+if (hasSession(Astro.request)) {
+  try {
+    const me = await apiFetch("/api/auth/me", Astro.request);
+    if (me.ok) {
+      const data = (await me.json()) as { admin?: Usuario };
+      usuario = data.admin ?? null;
+    }
+  } catch {
+    // API inaccesible: sin destino automático (se queda la página).
+  }
+}
+
+// Tras verificar con éxito: el autor pendiente a su perfil, el admin y el
+// autor activo a su panel. Solo se redirige si la API ya refleja el correo
+// verificado; si la sesión va rezagada, se queda la página (sin bucles).
+if (verificado && usuario?.emailVerificado) {
+  if (usuario.rol === "autor" && usuario.estado === "pendiente") {
+    return Astro.redirect("/perfil");
+  }
+  if (usuario.rol === "autor" && usuario.estado !== "activo") {
+    return Astro.redirect("/login");
+  }
+  return Astro.redirect("/");
+}
+
+// Ya verificado (sin token o con la sesión al día): nada que hacer aquí.
+if (!verificado && usuario?.emailVerificado) return Astro.redirect("/");
+
+const ok = Astro.url.searchParams.get("ok");
+const err = Astro.url.searchParams.get("err");
+const avisos: Record<string, string> = {
+  reenviado: "Correo de verificación reenviado.",
+};
+const errores: Record<string, string> = {
+  ya_verificado: "Tu correo ya está verificado.",
+  provisional:
+    "Tu cuenta usa un correo provisional: cambia tus credenciales para poder verificarlo.",
+  fallo: "No se pudo reenviar el correo de verificación.",
+};
+
+const mensaje = token
+  ? "El enlace de verificación no es válido o ha caducado."
+  : "Falta el token de verificación: usa el enlace completo del correo.";
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Verificar correo · Panel Ibaqué?</title>
+  </head>
+  <body class="login-cuerpo">
+    <div class="login-tarjeta">
+      {
+        verificado ? (
+          <>
+            <h1>Correo verificado ✓</h1>
+            <p class="sub">Tu dirección de correo ya está confirmada.</p>
+            <p class="aviso">
+              Ya puedes usar el panel. Si tu cuenta sigue pendiente de aprobación,
+              un administrador la activará en breve.
+            </p>
+            <p>
+              <a class="btn" href="/login">
+                Entrar
+              </a>
+            </p>
+          </>
+        ) : usuario && !usuario.emailVerificado ? (
+          /* Sesión viva sin verificar: desde aquí se completa el enlace. */
+          <>
+            <h1>Verificación de correo</h1>
+            <p class="sub">
+              Hemos enviado un enlace de verificación a{" "}
+              <strong>{usuario.email}</strong>. Revísalo para poder completar tu
+              perfil.
+            </p>
+            {ok && avisos[ok] && <p class="aviso">{avisos[ok]}</p>}
+            {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+            <form method="post" action="/actions/reenviar">
+              <input type="hidden" name="vuelta" value="/verificar" />
+              <button class="subtle" type="submit">
+                Reenviar correo de verificación
+              </button>
+            </form>
+            <p class="login-pie">
+              <a href="/manifiesto">Ver el manifiesto de autores</a>
+            </p>
+          </>
+        ) : (
+          /* Sin sesión: el enlace llega por correo y no hay nada que redirigir. */
+          <>
+            <h1>Verificación de correo</h1>
+            <p class="aviso error">{mensaje}</p>
+            <p class="login-pie">
+              <a href="/login">Entrar</a>
+              {" · "}
+              <a href="/solicitar">Solicitar acceso de nuevo</a>
+            </p>
+          </>
+        )
+      }
+    </div>
+  </body>
+</html>

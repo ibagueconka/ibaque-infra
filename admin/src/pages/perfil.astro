@@ -1,0 +1,213 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type { Autor } from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const usuario = Astro.locals.usuario;
+if (!usuario) return Astro.redirect("/login");
+// La página es para autores: el administrador no tiene bio ni foto.
+if (usuario.rol === "admin") return Astro.redirect("/");
+
+// Precarga del perfil con la cookie de sesión del navegador.
+const api = await apiFetch("/api/auth/perfil", Astro.request);
+if (api.status === 401) return Astro.redirect("/login");
+
+type RespuestaPerfil = {
+  admin?: Autor;
+  manifiestoVersionActual?: string;
+  normasVersionActual?: string;
+};
+const data = (api.ok ? await api.json() : {}) as RespuestaPerfil;
+// Sin respuesta de la API se parte del usuario de sesión: los campos
+// vacíos harán que el guardado muestre el error de validación correspondiente.
+const perfil: Autor = data.admin ?? (usuario as Autor);
+const versionActual = data.manifiestoVersionActual ?? "";
+const normasVersion = data.normasVersionActual ?? "";
+const bioInicial = (perfil.bio ?? "").length;
+
+const params = Astro.url.searchParams;
+const ok = params.get("ok");
+const err = params.get("err");
+const avisos: Record<string, string> = {
+  reenviado: "Correo de verificación reenviado.",
+};
+const errores: Record<string, string> = {
+  valido: "Revisa la biografía: necesita entre 100 y 500 caracteres.",
+  bio_invalida:
+    "La biografía no es válida: debe tener entre 100 y 500 caracteres y no puede contener HTML.",
+  foto_requerida: "Falta la foto de perfil: adjunta una imagen.",
+  foto_tipo: "Formato de foto no admitido: usa JPG, PNG o WebP.",
+  foto_tamano: "La foto supera el tamaño máximo de 2 MB.",
+  foto_dimensiones: "La foto debe medir al menos 400×400 px.",
+  manifiesto_requerido: "Debes aceptar el manifiesto de responsabilidad legal.",
+  manifiesto_version:
+    "La versión del manifiesto ha cambiado: recarga la página y léelo de nuevo.",
+  normas_requeridas: "Debes aceptar las normas de uso.",
+  no_verificado: "Verifica tu correo para completar tu perfil.",
+  fallo: "No se pudo completar la operación.",
+};
+---
+<Admin title="Mi perfil">
+  {ok && avisos[ok] && <p class="aviso">{avisos[ok]}</p>}
+  {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+
+  <div class="panel">
+    <h2>Tu cuenta</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th scope="row">Usuario</th>
+          <td>{perfil.username ?? "sin usuario"}</td>
+        </tr>
+        <tr>
+          <th scope="row">Correo</th>
+          <td>{perfil.email}</td>
+        </tr>
+        <tr>
+          <th scope="row">Verificación</th>
+          <td>
+            {
+              perfil.emailVerificado ? (
+                <span class="badge activo">✓ verificado</span>
+              ) : (
+                <span class="badge pendiente">sin verificar</span>
+              )
+            }
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  {
+    !perfil.emailVerificado ? (
+      <div class="panel">
+        <h2>Verificación de correo</h2>
+        <p class="aviso warn">Verifica tu correo para completar tu perfil.</p>
+        <form method="post" action="/actions/reenviar">
+          <input type="hidden" name="vuelta" value="/perfil" />
+          <button class="subtle" type="submit">
+            Reenviar correo de verificación
+          </button>
+        </form>
+      </div>
+    ) : (
+      <div class="panel">
+        <h2>Perfil de autor</h2>
+        <form
+          class="form-grid ancho"
+          method="post"
+          action="/actions/perfil"
+          enctype="multipart/form-data"
+        >
+          <label for="bio">Biografía</label>
+          <textarea
+            id="bio"
+            name="bio"
+            required
+            minlength={100}
+            maxlength={500}
+            rows={6}
+            placeholder="Quién eres y qué escribes (sin HTML)"
+            set:text={perfil.bio ?? ""}
+          ></textarea>
+          <p class="ayuda">
+            Entre 100 y 500 caracteres y sin HTML.{" "}
+            <span class="contador" id="bio-contador">{bioInicial}/500</span>
+          </p>
+
+          <label for="foto">Foto de perfil</label>
+          <input
+            id="foto"
+            type="file"
+            name="foto"
+            accept="image/jpeg,image/png,image/webp"
+            required={perfil.tieneFoto ? undefined : true}
+          />
+          <p class="ayuda">JPG, PNG o WebP, máx. 2 MB, mín. 400×400 px.</p>
+          {perfil.tieneFoto && (
+            <div class="campo">
+              <p class="ayuda">Foto actual:</p>
+              <img
+                class="foto-actual"
+                src="/perfil/foto"
+                alt={`Foto de perfil de ${perfil.nombre}`}
+              />
+            </div>
+          )}
+
+          {!perfil.normasAceptadasEn ? (
+            <label class="casilla">
+              <input type="checkbox" name="normas" value="true" required />
+              <span>
+                He leído y acepto las{" "}
+                <a href="/normas-de-uso" target="_blank" rel="noopener">
+                  normas de uso
+                </a>{" "}
+                (versión {normasVersion})
+              </span>
+            </label>
+          ) : (
+            <p class="ayuda">
+              Normas de uso aceptadas: {fmtFecha(perfil.normasAceptadasEn)}
+            </p>
+          )}
+
+          {!perfil.manifiestoAceptadoEn ? (
+            <div class="campo">
+              <p class="ayuda">
+                <strong>
+                  Manifiesto de responsabilidad legal y derechos de los autores:
+                </strong>{" "}
+                compromisos de veracidad, derechos de autor, responsabilidad
+                legal, protección de datos y uso de la cuenta.{" "}
+                <a href="/manifiesto" target="_blank" rel="noopener">
+                  Leer el manifiesto completo
+                </a>
+              </p>
+              <input
+                type="hidden"
+                name="manifiestoVersion"
+                value={versionActual}
+              />
+              <label class="casilla">
+                <input type="checkbox" name="manifiesto" value="true" required />
+                <span>
+                  He leído y acepto el manifiesto de responsabilidad legal
+                  (versión {versionActual})
+                </span>
+              </label>
+            </div>
+          ) : (
+            <p class="ayuda">
+              Manifiesto aceptado: versión {perfil.manifiestoVersion},{" "}
+              {fmtFecha(perfil.manifiestoAceptadoEn)}
+            </p>
+          )}
+
+          <div>
+            <button type="submit">
+              {perfil.estado === "pendiente"
+                ? "Enviar solicitud de aprobación"
+                : "Guardar perfil"}
+            </button>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
+  <script>
+    // Contador en vivo de la biografía (100-500 caracteres).
+    const bio = document.querySelector<HTMLTextAreaElement>("#bio");
+    const contador = document.querySelector("#bio-contador");
+    const actualizar = () => {
+      if (bio && contador) contador.textContent = `${bio.value.length}/500`;
+    };
+    bio?.addEventListener("input", actualizar);
+    actualizar();
+  </script>
+</Admin>

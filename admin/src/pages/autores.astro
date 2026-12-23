@@ -1,0 +1,356 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type { Autor } from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const usuario = Astro.locals.usuario;
+if (!usuario) return Astro.redirect("/login");
+if (usuario.rol !== "admin") return Astro.redirect("/");
+
+const params = Astro.url.searchParams;
+const estadoParam = params.get("estado") ?? "";
+const estadosValidos = ["pendiente", "activo", "rechazado"];
+const filtro = estadosValidos.includes(estadoParam) ? estadoParam : "";
+
+const api = await apiFetch("/api/admin/autores", Astro.request);
+if (api.status === 401) return Astro.redirect("/login");
+if (api.status === 403) return Astro.redirect("/");
+const data = (await api.json()) as { autores?: Autor[] };
+const todos = data.autores ?? [];
+const autores = filtro ? todos.filter((a) => a.estado === filtro) : todos;
+const pendientes = todos.filter((a) => a.estado === "pendiente").length;
+
+const ok = params.get("ok");
+const err = params.get("err");
+const avisos: Record<string, string> = {
+  creado:
+    "Autor dado de alta como pendiente: recibirá un correo para verificar su cuenta.",
+  estado: "Estado del autor actualizado.",
+  reset: "Contraseña del autor restablecida.",
+  reenviar: "Correo de verificación reenviado.",
+};
+const errores: Record<string, string> = {
+  duplicado: "Ese correo o usuario ya está en uso.",
+  valido: "Revisa los datos del formulario.",
+  fallo: "No se pudo completar la operación.",
+  no_encontrado: "No se encontró al autor.",
+  ya_verificado: "Ese autor ya tiene el correo verificado.",
+  bio_requerida: "La biografía es obligatoria (entre 100 y 500 caracteres).",
+  bio_invalida:
+    "La biografía no es válida: debe tener entre 100 y 500 caracteres y no puede contener HTML.",
+  foto_requerida:
+    "La foto de perfil es obligatoria en el alta (JPG, PNG o WebP).",
+  perfil_incompleto:
+    "Perfil incompleto: el autor necesita bio, foto, manifiesto, normas de uso y correo verificado para activarse.",
+};
+
+// Estado del perfil de un autor (bio + foto + manifiesto + normas de uso).
+function conPerfil(a: Autor): boolean {
+  return Boolean(
+    a.bio && a.tieneFoto && a.manifiestoVersion && a.normasAceptadasEn,
+  );
+}
+
+// Para aprobar hace falta el perfil completo y el correo verificado.
+function puedeAprobar(a: Autor): boolean {
+  return conPerfil(a) && a.emailVerificado;
+}
+
+// Extracto de la bio para el listado (el título muestra la completa).
+function extracto(bio: string): string {
+  return bio.length > 120 ? `${bio.slice(0, 117)}...` : bio;
+}
+
+const filtros = [
+  { clave: "", texto: "Todos" },
+  { clave: "pendiente", texto: "Pendientes" },
+  { clave: "activo", texto: "Activos" },
+  { clave: "rechazado", texto: "Rechazados" },
+];
+---
+<Admin title="Autores">
+  {ok && avisos[ok] && <p class="aviso">{avisos[ok]}</p>}
+  {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+
+  <div class="panel">
+    <h2>Dar de alta autor</h2>
+    <p class="ayuda">
+      La cuenta se crea <strong>pendiente</strong>: quien la reciba debe
+      verificar el correo y aceptar las normas de uso y el manifiesto con su
+      propia cuenta; después se aprueba aquí en el listado.
+    </p>
+    <form
+      class="form-grid ancho"
+      method="post"
+      action="/actions/autores"
+      enctype="multipart/form-data"
+    >
+      <input type="hidden" name="verb" value="crear" />
+      <label for="alta-nombre">Nombre</label>
+      <input id="alta-nombre" type="text" name="nombre" required />
+      <label for="alta-email">Correo</label>
+      <input id="alta-email" type="email" name="email" required />
+      <label for="alta-username">Usuario</label>
+      <input id="alta-username" type="text" name="username" required />
+      <label for="alta-password">Contraseña</label>
+      <input
+        id="alta-password"
+        type="password"
+        name="password"
+        required
+        minlength={10}
+        autocomplete="new-password"
+      />
+      <p class="ayuda">Mínimo 10 caracteres.</p>
+      <label for="alta-bio">Biografía</label>
+      <textarea
+        id="alta-bio"
+        name="bio"
+        required
+        minlength={100}
+        maxlength={500}
+        rows={4}
+        placeholder="Quién es y qué escribe (sin HTML)"
+      ></textarea>
+      <p class="ayuda">Entre 100 y 500 caracteres y sin HTML.</p>
+      <label for="alta-foto">Foto de perfil</label>
+      <input
+        id="alta-foto"
+        type="file"
+        name="foto"
+        required
+        accept="image/jpeg,image/png,image/webp"
+      />
+      <p class="ayuda">JPG, PNG o WebP, máx. 2 MB, mín. 400×400 px.</p>
+      <div>
+        <button type="submit">Crear autor</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>
+      Listado
+      <span class="muted">
+        ({autores.length}
+        {
+          pendientes > 0 &&
+            `, ${pendientes} ${pendientes === 1 ? "pendiente" : "pendientes"}`
+        })
+      </span>
+    </h2>
+
+    <div class="pager">
+      {
+        filtros.map((f) =>
+          f.clave === filtro ? (
+            <strong>{f.texto}</strong>
+          ) : (
+            <a href={f.clave ? `/autores?estado=${f.clave}` : "/autores"}>
+              {f.texto}
+            </a>
+          ),
+        )
+      }
+    </div>
+
+    {
+      autores.length === 0 ? (
+        <p class="muted">No hay autores con este filtro.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Autor</th>
+              <th>Estado</th>
+              <th>Correo</th>
+              <th>Perfil</th>
+              <th>Alta</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {autores.map((a) => (
+              <tr>
+                <td>
+                  {a.tieneFoto && (
+                    <img
+                      class="foto-mini"
+                      src={`/fotos/${a.id}`}
+                      alt={`Foto de perfil de ${a.nombre}`}
+                    />
+                  )}{" "}
+                  <strong>{a.nombre}</strong>
+                  <br />
+                  <span class="muted">
+                    {a.username ? `@${a.username}` : "sin usuario"} · {a.email}
+                  </span>
+                  {a.bio && (
+                    <span class="extracto muted" title={a.bio}>
+                      {extracto(a.bio)}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <span class={`badge ${a.estado}`}>{a.estado}</span>
+                </td>
+                <td>
+                  {a.emailVerificado ? (
+                    <span class="badge activo">✓ verificado</span>
+                  ) : (
+                    <span class="badge">✗ sin verificar</span>
+                  )}
+                  {a.credencialesProvisionales && (
+                    <>
+                      <br />
+                      <span class="badge pendiente">provisionales</span>
+                    </>
+                  )}
+                </td>
+                <td>
+                  {conPerfil(a) ? (
+                    <span class="badge activo">✓ perfil</span>
+                  ) : (
+                    <span
+                      class="badge"
+                      title="Perfil incompleto: faltan bio, foto, manifiesto o verificación"
+                    >
+                      ✗ perfil
+                    </span>
+                  )}
+                </td>
+                <td class="muted">{fmtFecha(a.creadoEn)}</td>
+                <td>
+                  <div class="acciones">
+                    {a.estado === "pendiente" && (
+                      <>
+                        <form
+                          class="inline"
+                          method="post"
+                          action="/actions/autores"
+                        >
+                          <input type="hidden" name="verb" value="estado" />
+                          <input type="hidden" name="id" value={String(a.id)} />
+                          <input
+                            type="hidden"
+                            name="estado"
+                            value="activo"
+                          />
+                          <button
+                            class="subtle"
+                            type="submit"
+                            disabled={!puedeAprobar(a)}
+                            title={
+                              puedeAprobar(a)
+                                ? undefined
+                                : "Perfil incompleto: faltan bio, foto, manifiesto o verificación"
+                            }
+                          >
+                            Aprobar
+                          </button>
+                        </form>
+                        <form
+                          class="inline"
+                          method="post"
+                          action="/actions/autores"
+                        >
+                          <input type="hidden" name="verb" value="estado" />
+                          <input type="hidden" name="id" value={String(a.id)} />
+                          <input
+                            type="hidden"
+                            name="estado"
+                            value="rechazado"
+                          />
+                          <button class="danger" type="submit">
+                            Rechazar
+                          </button>
+                        </form>
+                      </>
+                    )}
+                    {a.estado === "rechazado" && (
+                      <form
+                        class="inline"
+                        method="post"
+                        action="/actions/autores"
+                      >
+                        <input type="hidden" name="verb" value="estado" />
+                        <input type="hidden" name="id" value={String(a.id)} />
+                        <input type="hidden" name="estado" value="activo" />
+                        <button
+                          class="subtle"
+                          type="submit"
+                          disabled={!puedeAprobar(a)}
+                          title={
+                            puedeAprobar(a)
+                              ? undefined
+                              : "Perfil incompleto: faltan bio, foto, manifiesto o verificación"
+                          }
+                        >
+                          Aprobar
+                        </button>
+                      </form>
+                    )}
+                    <form
+                      class="inline"
+                      method="post"
+                      action="/actions/autores"
+                    >
+                      <input type="hidden" name="verb" value="reenviar" />
+                      <input type="hidden" name="id" value={String(a.id)} />
+                      <button
+                        class="subtle"
+                        type="submit"
+                        disabled={a.emailVerificado}
+                      >
+                        Reenviar verificación
+                      </button>
+                    </form>
+                    <details class="reset">
+                      <summary>Restablecer contraseña</summary>
+                      <form
+                        method="post"
+                        action="/actions/autores"
+                        onsubmit="return this.password.value === this.confirmar.value"
+                      >
+                        <input type="hidden" name="verb" value="reset" />
+                        <input type="hidden" name="id" value={String(a.id)} />
+                        <label>
+                          Nueva contraseña
+                          <input
+                            type="password"
+                            name="password"
+                            required
+                            minlength={10}
+                            autocomplete="new-password"
+                          />
+                        </label>
+                        <label>
+                          Confirmar contraseña
+                          <input
+                            type="password"
+                            name="confirmar"
+                            required
+                            minlength={10}
+                            autocomplete="new-password"
+                          />
+                        </label>
+                        <div class="acciones">
+                          <button class="subtle" type="submit">
+                            Guardar
+                          </button>
+                        </div>
+                      </form>
+                    </details>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+  </div>
+</Admin>

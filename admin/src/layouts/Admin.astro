@@ -1,0 +1,80 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const ruta = Astro.url.pathname;
+const usuario = Astro.locals.usuario;
+const esAdmin = usuario?.rol === "admin";
+
+// Navegación según el rol: un autor solo ve su inicio y su perfil.
+const enlacesAutor = [
+  { href: "/", texto: "Inicio" },
+  { href: "/perfil", texto: "Mi perfil" },
+];
+const enlacesAdmin = [
+  { href: "/", texto: "Inicio" },
+  { href: "/subscribers", texto: "Suscriptores" },
+  { href: "/contacts", texto: "Contactos" },
+  { href: "/comments", texto: "Comentarios" },
+  { href: "/stats", texto: "Métricas" },
+  { href: "/autores", texto: "Autores" },
+  { href: "/emails", texto: "Correos" },
+  { href: "/sistema", texto: "Sistema" },
+];
+const enlaces = esAdmin ? enlacesAdmin : enlacesAutor;
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title} · Panel IbaQué?</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand">IbaQué? · Panel</span>
+      <nav>
+        {
+          enlaces.map((e) => {
+            const activo =
+              ruta === e.href || (e.href !== "/" && ruta.startsWith(e.href));
+            return (
+              <a href={e.href} aria-current={activo ? "page" : undefined}>
+                {e.texto}
+              </a>
+            );
+          })
+        }
+      </nav>
+      {
+        usuario && (
+          <div class="topbar-usuario">
+            <span class="nombre">{usuario.nombre}</span>
+            <span class="badge">{esAdmin ? "Administrador" : "Autor"}</span>
+          </div>
+        )
+      }
+      <form method="post" action="/actions/logout">
+        <button class="btn-ghost" type="submit">Salir</button>
+      </form>
+    </header>
+    {
+      usuario?.credencialesProvisionales && (
+        <div class="banda">
+          Estás usando credenciales provisionales: debes cambiar tu usuario,
+          correo y contraseña para continuar.{" "}
+          <a href="/credenciales">Ir a credenciales →</a>
+        </div>
+      )
+    }
+    <main>
+      <h1>{title}</h1>
+      <slot />
+    </main>
+  </body>
+</html>

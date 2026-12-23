@@ -1,0 +1,69 @@
+---
+import Admin from "../layouts/Admin.astro";
+import { apiFetch, hasSession } from "../lib/api";
+import { fmtFecha } from "../lib/format";
+import type { Correo } from "../lib/types";
+
+if (!hasSession(Astro.request)) return Astro.redirect("/login");
+
+const usuario = Astro.locals.usuario;
+if (!usuario) return Astro.redirect("/login");
+if (usuario.rol !== "admin") return Astro.redirect("/");
+
+const api = await apiFetch("/api/admin/emails?limit=50", Astro.request);
+if (api.status === 401) return Astro.redirect("/login");
+if (api.status === 403) return Astro.redirect("/");
+const data = (await api.json()) as { correos?: Correo[] };
+const correos = data.correos ?? [];
+
+const err = Astro.url.searchParams.get("err");
+const errores: Record<string, string> = {
+  no_encontrado: "No se encontró el correo solicitado.",
+  fallo: "No se pudo completar la operación.",
+};
+---
+<Admin title="Correos">
+  {err && errores[err] && <p class="aviso error">{errores[err]}</p>}
+
+  <p class="aviso warn">
+    Modo bandeja de salida: hasta que se configure el SMTP, los correos quedan
+    aquí y deben reenviarse manualmente.
+  </p>
+
+  <div class="panel">
+    <h2>Enviados <span class="muted">({correos.length})</span></h2>
+    {
+      correos.length === 0 ? (
+        <p class="muted">
+          Todavía no hay correos: aparecen cuando la API envía o encola un
+          aviso (verificación, aprobación, etc.).
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Destinatario</th>
+              <th>Asunto</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {correos.map((c) => (
+              <tr>
+                <td class="muted">{fmtFecha(c.creadoEn)}</td>
+                <td>{c.destinatario}</td>
+                <td>
+                  <a href={`/emails/${c.id}`}>{c.asunto}</a>
+                </td>
+                <td>
+                  <span class={`badge ${c.estado}`}>{c.estado}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+  </div>
+</Admin>
