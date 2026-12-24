@@ -35,8 +35,8 @@ y Desarrollo, adaptados a la marca **IbaQué?**.
 | Module id | Responsibility | Depends on |
 |---|---|---|
 | `infra-core` | Copiar `ccd-infra` a `ibagueconka/ibaque-infra` como plataforma base de todo Ibaqué?: paquetes, BD, rutas, dominios centrales, plantillas `.env`, Docker/Caddy solo API+panel, limpieza de marca CCD, README/AGENTS propios y validación local, extensible a nuevos módulos/subdominios | — |
-| `identity` | Flujo de autoría del blog: registro, verificación de correo, normas y manifiesto propios de La Bitácora, aprobación y login/sesiones del panel editorial; textos de correos. No son cuentas genéricas para otros módulos | `infra-core` |
-| `digest` | Boletín de La Bitácora: suscripción, baja, confirmación (double opt-in), preferencias y envío automático de artículos nuevos; base reutilizable para notificaciones y boletines de programación cultural | `infra-core` |
+| `identity` | Flujo de autoría del blog: **landing pública del panel** (`panel.ibaque.org/`, hoy redirige a `/login`) como puerta de entrada, registro, verificación de correo, normas y manifiesto propios de La Bitácora, aprobación y login/sesiones del panel editorial; textos de correos. No son cuentas genéricas para otros módulos | `infra-core` |
+| `digest` | Boletín de La Bitácora: suscripción, baja, confirmación (double opt-in), preferencias y envío automático de artículos nuevos; base reutilizable para notificaciones y boletines de programación cultural. **Acceso desde la landing pública del panel** (enlace desde La Bitácora) | `infra-core` |
 | `deploy-vps` | Dejar listo Oracle Always Free/VPS: provisión, despliegue, respaldos, guardián, runbook propio y workflow dormido (sin desplegar) | `infra-core` |
 | `blog-integration` | Activar en `bitacora` los widgets existentes con `PUBLIC_API_URL` / `PUBLIC_PANEL_URL`, textos legales y plantillas propias; verificación local | `identity`, `digest`, `deploy-vps` |
 | `local-tools` | Copiar y rebautizar Taller Go y taller-posts de `ccd_blog-fase45/local-tools` para La Bitácora | — |
